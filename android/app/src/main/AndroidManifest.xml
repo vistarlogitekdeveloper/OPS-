@@ -1,6 +1,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Every screen talks to the OPS API. Flutter only declares INTERNET in the
+         debug and profile manifests (for hot reload), so without this a RELEASE
+         build installs fine and then fails every request. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
     <application
-        android:label="opsapp"
+        android:label="Vistar OPS"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity
