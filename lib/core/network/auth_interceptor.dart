@@ -1,12 +1,20 @@
-import 'dart:async';
-
 import 'package:dio/dio.dart';
 
 import '../storage/secure_token_store.dart';
 
+/// Whether the server refused the session: a 401 or 403 in the API's own JSON.
+/// Anything else (no answer, a deploy, a proxy, the page of a Wi-Fi network)
+/// says nothing about it.
+bool refusesSession(Object error) {
+  if (error is! DioException) return false;
+  final status = error.response?.statusCode;
+  return (status == 401 || status == 403) && error.response?.data is Map;
+}
+
 /// Attaches the access token to every outgoing request and, on 401, transparently
 /// refreshes the pair and retries the original request once. Concurrent 401s share
-/// a single in-flight refresh.
+/// a single in-flight refresh. A refresh without an answer fails the request as a
+/// network error and keeps the session, so the next request tries it again.
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this.tokenStore,
@@ -19,10 +27,10 @@ class AuthInterceptor extends Interceptor {
   /// A Dio without this interceptor — used to call `/auth/refresh` without recursing.
   final Dio refreshClient;
 
-  /// Called when refresh fails terminally so the app can surface a login prompt.
+  /// Called when the refresh is refused so the app can surface a login prompt.
   final Future<void> Function() onTokensCleared;
 
-  Completer<TokenPair?>? _refreshing;
+  Future<TokenPair?>? _refreshing;
 
   @override
   Future<void> onRequest(RequestOptions options, RequestInterceptorHandler handler) async {
@@ -47,7 +55,17 @@ class AuthInterceptor extends Interceptor {
       return handler.next(err);
     }
 
-    final refreshed = await _refreshTokens();
+    final TokenPair? refreshed;
+    try {
+      refreshed = await _refreshTokens();
+    } catch (e) {
+      // Not the 401 itself: a screen would show it as the server's last word.
+      return handler.next(DioException.connectionError(
+        requestOptions: request,
+        reason: 'the session could not be renewed: $e',
+        error: e,
+      ));
+    }
     if (refreshed == null) {
       await onTokensCleared();
       return handler.next(err);
@@ -68,39 +86,34 @@ class AuthInterceptor extends Interceptor {
     }
   }
 
-  Future<TokenPair?> _refreshTokens() async {
-    if (_refreshing != null) return _refreshing!.future;
-    final completer = Completer<TokenPair?>();
-    _refreshing = completer;
+  Future<TokenPair?> _refreshTokens() =>
+      _refreshing ??= _refresh().whenComplete(() => _refreshing = null);
+
+  /// The new pair, or null when the session is over. Throws when the server did
+  /// not say.
+  Future<TokenPair?> _refresh() async {
+    final current = await tokenStore.read();
+    if (current == null) return null;
+    TokenPair? pair;
     try {
-      final current = await tokenStore.read();
-      if (current == null) {
-        completer.complete(null);
-        return null;
-      }
       final res = await refreshClient.post<Map<String, dynamic>>(
         '/auth/refresh',
         data: {'refreshToken': current.refresh},
       );
-      final data = res.data;
-      if (data == null) {
-        completer.complete(null);
-        return null;
-      }
-      final pair = TokenPair(
-        access: data['accessToken'] as String,
-        refresh: data['refreshToken'] as String,
+      pair = TokenPair(
+        access: res.data!['accessToken'] as String,
+        refresh: res.data!['refreshToken'] as String,
       );
-      await tokenStore.write(pair);
-      completer.complete(pair);
-      return pair;
-    } catch (_) {
-      await tokenStore.clear();
-      completer.complete(null);
-      return null;
-    } finally {
-      _refreshing = null;
+    } on DioException catch (e) {
+      if (!refusesSession(e)) rethrow;
     }
+    // Signed out, or someone else signed in, while it was asked: the answer is
+    // not about the session there is now.
+    if ((await tokenStore.read())?.refresh != current.refresh) {
+      throw StateError('the session changed meanwhile');
+    }
+    pair == null ? await tokenStore.clear() : await tokenStore.write(pair);
+    return pair;
   }
 
   static bool _shouldSkipAuth(RequestOptions options) {

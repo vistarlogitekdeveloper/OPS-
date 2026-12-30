@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/network/api_client.dart';
+import '../../../core/network/auth_interceptor.dart';
 import '../../../core/storage/secure_token_store.dart';
 import '../../../core/telemetry/telemetry.dart';
 import '../data/auth_api.dart';
@@ -12,11 +15,20 @@ enum AuthStatus { unknown, unauthenticated, authenticated }
 
 @immutable
 class AuthState {
-  const AuthState({required this.status, this.user, this.errorMessage});
+  const AuthState({
+    required this.status,
+    this.user,
+    this.errorMessage,
+    this.unreachable = false,
+  });
 
   final AuthStatus status;
   final AuthUser? user;
   final String? errorMessage;
+
+  /// Only while [status] is unknown: the server did not answer when it was
+  /// asked about the saved session, which is kept and asked about again.
+  final bool unreachable;
 
   bool get isAuthenticated => status == AuthStatus.authenticated && user != null;
 
@@ -29,12 +41,16 @@ class AuthState {
   }
 
   static const unknown = AuthState(status: AuthStatus.unknown);
+  static const waiting = AuthState(status: AuthStatus.unknown, unreachable: true);
   static const anonymous = AuthState(status: AuthStatus.unauthenticated);
 }
 
 class AuthController extends Notifier<AuthState> {
   late final AuthApi _api;
   late final SecureTokenStore _store;
+
+  Timer? _checkAgain;
+  bool _checking = false;
 
   @override
   AuthState build() {
@@ -47,6 +63,8 @@ class AuthController extends Notifier<AuthState> {
       if (state.isAuthenticated) Telemetry.signedOut();
       state = AuthState.anonymous;
     });
+
+    ref.onDispose(() => _checkAgain?.cancel());
 
     // Kick off boot — restore session if tokens are already on disk.
     Future.microtask(_restore);
@@ -66,17 +84,50 @@ class AuthController extends Notifier<AuthState> {
       state = AuthState.anonymous;
       return;
     }
+    await _checkSession();
+  }
+
+  /// Asks the server whose session the saved one is. Only a refusal ends it;
+  /// without an answer it is kept and asked about again every ten seconds.
+  Future<void> _checkSession() async {
+    if (_checking || state.status != AuthStatus.unknown) return;
+    _checking = true;
+    _checkAgain?.cancel();
     try {
       final user = await _api.me();
+      // Given up for someone else's sign-in while it was asked.
+      if (state.status != AuthStatus.unknown) return;
       // Before the state change, so the screen it leads to is already theirs.
       _identify(user);
       state = AuthState(status: AuthStatus.authenticated, user: user);
-    } catch (_) {
-      try {
-        await _store.clear();
-      } catch (_) {}
-      state = AuthState.anonymous;
+    } catch (e) {
+      // The same, or refused already by the interceptor (see build).
+      if (state.status != AuthStatus.unknown) return;
+      if (refusesSession(e)) {
+        await endRestore();
+        return;
+      }
+      state = AuthState.waiting;
+      _checkAgain = Timer(const Duration(seconds: 10), _checkSession);
+    } finally {
+      _checking = false;
     }
+  }
+
+  /// "Try again", while the server cannot be reached.
+  void retryRestore() {
+    if (state.status != AuthStatus.unknown) return;
+    state = AuthState.unknown;
+    _checkSession();
+  }
+
+  /// "Sign in as someone else", while the server cannot be reached.
+  Future<void> endRestore() async {
+    _checkAgain?.cancel();
+    try {
+      await _store.clear();
+    } catch (_) {}
+    state = AuthState.anonymous;
   }
 
   Future<bool> login({required String username, required String password}) async {

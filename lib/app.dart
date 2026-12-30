@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/auth/presentation/session_check.dart';
 import 'features/settings/application/theme_controller.dart';
 import 'features/splash/splash_screen.dart';
 
@@ -22,7 +23,7 @@ class OpsApp extends ConsumerWidget {
       themeMode: themeMode,
       routerConfig: ref.watch(appRouterProvider),
       builder: (context, child) => SplashGate(
-        child: child ?? const SizedBox.shrink(),
+        child: SessionCheck(child: child ?? const SizedBox.shrink()),
       ),
     );
   }
