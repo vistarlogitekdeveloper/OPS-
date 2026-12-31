@@ -5,7 +5,6 @@ import 'core/router/app_router.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/session_check.dart';
 import 'features/settings/application/theme_controller.dart';
-import 'features/splash/splash_screen.dart';
 
 class OpsApp extends ConsumerWidget {
   const OpsApp({super.key});
@@ -22,9 +21,8 @@ class OpsApp extends ConsumerWidget {
       darkTheme: AppTheme.dark(),
       themeMode: themeMode,
       routerConfig: ref.watch(appRouterProvider),
-      builder: (context, child) => SplashGate(
-        child: SessionCheck(child: child ?? const SizedBox.shrink()),
-      ),
+      builder: (context, child) =>
+          SessionCheck(child: child ?? const SizedBox.shrink()),
     );
   }
 }

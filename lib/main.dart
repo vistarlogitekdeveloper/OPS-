@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'core/first_frame.dart';
 import 'core/network/backend_controller.dart';
 import 'core/telemetry/telemetry.dart';
 
@@ -23,7 +24,7 @@ void main() {
   // Catch async errors that escape the widget tree (futures, streams, etc.).
   runZonedGuarded<void>(
     () async {
-      WidgetsFlutterBinding.ensureInitialized();
+      final binding = WidgetsFlutterBinding.ensureInitialized();
       PlatformDispatcher.instance.onError = (error, stack) {
         debugPrint('Uncaught platform error: $error\n$stack');
         return true;
@@ -35,6 +36,7 @@ void main() {
       // (core/telemetry/telemetry.dart); then waits at most 2 s, never throws.
       // Off, nothing runs here, exactly as before.
       if (Telemetry.enabled) await Telemetry.init(apiBaseUrl: backendUrl);
+      unawaited(openWithFonts(binding));
       runApp(
         ProviderScope(
           overrides: [initialBackendUrlProvider.overrideWithValue(backendUrl)],
