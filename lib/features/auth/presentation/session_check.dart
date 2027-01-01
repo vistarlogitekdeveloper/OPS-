@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../splash/splash_screen.dart';
 import '../application/auth_controller.dart';
 
 /// Stands in for the app while the saved session is checked with the server,
@@ -17,12 +18,9 @@ class SessionCheck extends ConsumerWidget {
     // Not built until then: a screen that opened first (a web link goes straight
     // to one) would load with a session nobody has confirmed, and keep its errors.
     if (!checking) return child;
-    return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: unreachable ? const _Unreachable() : const CircularProgressIndicator(),
-        ),
-      ),
+    if (!unreachable) return const SplashScreen();
+    return const Scaffold(
+      body: SafeArea(child: Center(child: _Unreachable())),
     );
   }
 }

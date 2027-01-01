@@ -1,12 +1,10 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
 import '../../core/theme/vistar.dart';
 
-/// Vistar startup splash — auto-dismisses after ~2.2s. Show once on app boot,
-/// then hand off to the actual routed content.
+/// Shown while the saved session is looked up, and no longer.
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
 
@@ -276,51 +274,4 @@ class _RingPainter extends CustomPainter {
       rightColor != old.rightColor ||
       bottomColor != old.bottomColor ||
       leftColor != old.leftColor;
-}
-
-/// Wraps any [child] so the splash shows on first build for ~2.2s, then
-/// cross-fades to the child. Mount once at the top of the app tree.
-class SplashGate extends StatefulWidget {
-  const SplashGate({super.key, required this.child});
-  final Widget child;
-
-  @override
-  State<SplashGate> createState() => _SplashGateState();
-}
-
-class _SplashGateState extends State<SplashGate> {
-  bool _done = false;
-  Timer? _timer;
-
-  @override
-  void initState() {
-    super.initState();
-    _timer = Timer(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _done = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 500),
-      switchInCurve: Curves.easeOut,
-      switchOutCurve: Curves.easeIn,
-      child: _done
-          ? KeyedSubtree(
-              key: const ValueKey('content'),
-              child: widget.child,
-            )
-          : const KeyedSubtree(
-              key: ValueKey('splash'),
-              child: SplashScreen(),
-            ),
-    );
-  }
 }

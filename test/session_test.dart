@@ -14,6 +14,7 @@ import 'package:opsapp/core/storage/secure_token_store.dart';
 import 'package:opsapp/features/auth/application/auth_controller.dart';
 import 'package:opsapp/features/auth/presentation/login_screen.dart';
 import 'package:opsapp/features/home/home_screen.dart';
+import 'package:opsapp/features/splash/splash_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Knows one access token, [live]; anything else gets the 401 of an expired one.
@@ -210,7 +211,7 @@ void main() {
     testWidgets('while it is being checked: a loader, not the sign-in page', (t) async {
       final slow = Completer<Object>();
       await _open(t, _Server(me: [slow]));
-      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.byType(SplashScreen), findsOneWidget);
       expect(find.byType(LoginScreen), findsNothing);
       expect(find.byType(HomeScreen), findsNothing);
       expect(_unreachable, findsNothing);
