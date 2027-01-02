@@ -31,11 +31,13 @@ nothing is initialised and the app behaves exactly as before. To switch it on:
    `bash tool/cloudflare-build.sh`): add the build variables `ET_APP_ID=ops_app`
    and `ET_WRITE_KEY` (as a secret) under Settings > Build > Variables and
    secrets, pasted with no leading space or newline, then redeploy. The script
-   passes the two defines only when both are set. (If the dashboard's build
+   passes the two defines only when both are set. It also chooses the server:
+   `main` starts on production, every other branch on UAT; the build variable
+   `API_BASE_URL` overrides both. (If the dashboard's build
    command is ever replaced by an inline `flutter build web`, append
    ` --dart-define=ET_APP_ID=$ET_APP_ID --dart-define=ET_WRITE_KEY=$ET_WRITE_KEY`
    to it.)
-3. APK: `flutter build apk --release --dart-define=ET_APP_ID=ops_app --dart-define=ET_WRITE_KEY=wk_...`
+3. APK: `flutter build apk --release --dart-define=API_BASE_URL=https://api.vistarlogitek.com/api/v1/ops-backend --dart-define=ET_APP_ID=ops_app --dart-define=ET_WRITE_KEY=wk_...`
 
 Events go to the host of the backend the app starts on (a UAT build reports to
 UAT); `ET_BASE_URL` overrides it.

@@ -10,14 +10,8 @@
 #   Build command  -> bash tool/cloudflare-build.sh
 #   Deploy command -> npx wrangler versions upload
 #
-# Build variable (Settings → Variables and Secrets → *Build* variables — NOT the
-# runtime "Variables and Secrets" section, which the build command never sees):
-#   API_BASE_URL  -> the deployed backend base URL, NO trailing slash and NO
-#                    /api suffix (ApiConfig appends /api itself).
-#
-# Optional: if unset, the build falls back to DEFAULT_API_BASE_URL below so a
-# missing dashboard variable can't break the deploy. Set it explicitly to point
-# a branch build at a different backend.
+# The build variables are under Settings -> Build -> Variables and secrets, NOT
+# the runtime "Variables and Secrets" section, which a build never sees.
 #
 # Optional env vars:
 #   FLUTTER_VERSION -> defaults to the version below; override to upgrade.
@@ -31,27 +25,30 @@ FLUTTER_DIR="$HOME/flutter"
 ARCHIVE="flutter_linux_${FLUTTER_VERSION}-stable.tar.xz"
 ARCHIVE_URL="https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/${ARCHIVE}"
 
-# The OpsApp backend is mounted inside the Vistar CRM at /api/v1/ops-backend.
-# The CRM runs on more than one host; this is only the STARTING backend — the
-# app ships knowing about all of them and lets the user switch in Settings, so
-# a wrong default here is recoverable without a rebuild (see ApiConfig).
-# Points at the production host, which serves live traffic; the Render instance
-# is intermittently disabled.
-DEFAULT_API_BASE_URL="https://api.vistarlogitek.com/api/v1/ops-backend"
-
+# ---------------------------------------------------------------------------
+# The server this build talks to. The same rule in every Vistar app:
+#   the live branch         LIVE_SERVER
+#   any other branch        UAT, so a preview never writes to production
+#   API_BASE_URL is set     that address
+#   no branch, no address   the build stops here (and the app refuses it too)
+# ---------------------------------------------------------------------------
+LIVE_BRANCH="main"
+LIVE_SERVER="https://api.vistarlogitek.com"
+API_PATH="/api/v1/ops-backend"
+BRANCH="${CF_PAGES_BRANCH:-${WORKERS_CI_BRANCH:-}}"
 if [ -z "${API_BASE_URL:-}" ]; then
-  API_BASE_URL="$DEFAULT_API_BASE_URL"
-  echo "WARN: API_BASE_URL build variable not set; falling back to the default"
-  echo "      $API_BASE_URL"
-  echo "      Set it under Settings -> Variables and Secrets -> Build variables"
-  echo "      to override (note: runtime variables are NOT visible here)."
-else
-  echo "==> API_BASE_URL from build variable: $API_BASE_URL"
+  case "$BRANCH" in
+    "$LIVE_BRANCH") API_BASE_URL="${LIVE_SERVER}${API_PATH}" ;;
+    "") echo "!! API_BASE_URL is not set, and this is not a Cloudflare build." >&2; exit 1 ;;
+    *) API_BASE_URL="https://uat-api.vistarlogitek.com${API_PATH}" ;;
+  esac
 fi
-
-# A trailing slash would produce '//api' once ApiConfig appends its suffix.
 API_BASE_URL="${API_BASE_URL%/}"
-export API_BASE_URL
+if [[ ! "$API_BASE_URL" =~ ^https://[A-Za-z0-9.-]+${API_PATH}$ ]]; then
+  echo "!! API_BASE_URL must be https://<host>${API_PATH}, not ${API_BASE_URL}" >&2
+  exit 1
+fi
+echo ">> Server: ${API_BASE_URL} (branch ${BRANCH:-none})"
 
 if ! command -v xz >/dev/null 2>&1; then
   echo "ERROR: 'xz' is not available in the build image, so the Flutter archive"

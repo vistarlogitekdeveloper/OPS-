@@ -1,3 +1,18 @@
+/// A release build has to be told its server. Without
+/// `--dart-define=API_BASE_URL=...` it does not compile; before, it quietly
+/// used production. Debug runs and tests keep the default below.
+class ReleaseNeedsAddress {
+  const ReleaseNeedsAddress()
+    : assert(
+        !const bool.fromEnvironment('dart.vm.product') ||
+            const String.fromEnvironment('API_BASE_URL') != '',
+        'No server address. Build with tool/cloudflare-build.sh, or add '
+        '--dart-define=API_BASE_URL=https://<host>/api/v1/ops-backend',
+      );
+}
+
+const releaseNeedsAddress = ReleaseNeedsAddress();
+
 /// Backend base URL.
 ///
 /// The OpsApp backend is mounted inside the Vistar CRM under
